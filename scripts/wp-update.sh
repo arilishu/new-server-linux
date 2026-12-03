@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
-# Update diario de un WordPress en Docker (configs/wordpress/).
-#   1. dump previo de la base (SITIO/backups/pre-update-*.sql.gz, se guardan 7)
-#   2. parches de imagen dentro de los tags fijados (compose pull + up)
-#   3. core + base de datos
-#   4. plugins, temas (menos los propios) y traducciones
-#   5. health check directo al contenedor
-# Mail SOLO si falla, con el comando para volver atrás la base.
+# Daily update of a Dockerized WordPress (configs/wordpress/).
+#   1. pre-update dump of the database (SITE/backups/pre-update-*.sql.gz, 7 kept)
+#   2. image patches within the pinned tags (compose pull + up)
+#   3. core + database
+#   4. plugins, themes (except your own) and translations
+#   5. health check straight to the container
+# Mail ONLY on failure, with the command to roll the database back.
 #
-# Uso: wp-update.sh /ruta/al/sitio   (lee /ruta/al/sitio/wp-update.env)
-#   SITE_HOST=example.com          Host con el que se pide el health check
-#   DB_CONTAINER=sitio-db
-#   WP_CONTAINER=sitio-wp
-#   DB_NAME=sitio
-#   LOCAL_PORT=8086                el 127.0.0.1:PUERTO del compose
-#   EXCLUDE_THEMES="mi-tema"       temas propios (no están en wordpress.org)
-#   CHECKS="/:themes/mi-tema /wp-login.php:user_login"   ruta:texto_que_tiene_que_aparecer
-#   WOOCOMMERCE=yes                corre además `wp wc update`
+# Usage: wp-update.sh /path/to/site   (reads /path/to/site/wp-update.env)
+#   SITE_HOST=example.com          Host used for the health check request
+#   DB_CONTAINER=site-db
+#   WP_CONTAINER=site-wp
+#   DB_NAME=site
+#   LOCAL_PORT=8086                the 127.0.0.1:PORT from the compose file
+#   EXCLUDE_THEMES="my-theme"      your own themes (not on wordpress.org)
+#   CHECKS="/:themes/my-theme /wp-login.php:user_login"   path:text_that_must_appear
+#   WOOCOMMERCE=yes                also runs `wp wc update`
 #
-# Los saltos de versión MAYOR (PHP 8.4, MariaDB 12) NO se hacen acá: son un cambio
-# de tag en docker-compose.yml, probado antes.
+# MAJOR version jumps (PHP 8.4, MariaDB 12) are NOT done here: they are a tag
+# change in docker-compose.yml, tested beforehand.
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 
-SITE_DIR="$(readlink -f "${1:?uso: wp-update.sh /ruta/al/sitio}")"
+SITE_DIR="$(readlink -f "${1:?usage: wp-update.sh /path/to/site}")"
 . "$SITE_DIR/wp-update.env"
 cd "$SITE_DIR"
 mkdir -p backups
@@ -31,16 +31,16 @@ exec > >(tee -a "$LOG") 2>&1
 
 fail() {
   echo "[ERROR] $1"
-  notify "⚠️ $SITE_HOST: falló el update de WordPress" "$(printf '%s\n\nLog: %s\n\n%s' "$1" "$LOG" "$(tail -60 "$LOG")")"
+  notify "⚠️ $SITE_HOST: WordPress update failed" "$(printf '%s\n\nLog: %s\n\n%s' "$1" "$LOG" "$(tail -60 "$LOG")")"
   exit 1
 }
 
-# --no-deps: sin eso, si cambió la imagen de MariaDB (la comparten todos los
-# WordPress), `compose run` recrea el contenedor de la base y el dump falla con
-# MariaDB todavía arrancando. Pasó en el server original el 2026-10-18.
+# --no-deps: without it, if the MariaDB image changed (all WordPress sites share
+# it), `compose run` recreates the database container and the dump fails with
+# MariaDB still starting up. Happened on the original server on 2026-10-18.
 wp() { docker compose run --rm --no-deps -T wpcli wp "$@" 2> >(grep -v -E '^ *(Container|Network) ' >&2); }
 
-wait_db() {  # hasta 60 s
+wait_db() {  # up to 60 s
   for _ in $(seq 1 30); do
     docker exec "$DB_CONTAINER" sh -c 'mariadb-admin -uroot -p"$MARIADB_ROOT_PASSWORD" ping' >/dev/null 2>&1 && return 0
     sleep 2
@@ -58,37 +58,38 @@ versions() {
 echo "=== $(date '+%F %T') update $SITE_HOST ==="
 versions
 
-echo "==> 1/5 Dump previo"
-wait_db || fail "MariaDB no respondió en 60 s; no se actualizó nada"
+echo "==> 1/5 Pre-update dump"
+wait_db || fail "MariaDB did not respond within 60 s; nothing was updated"
 DUMP="backups/pre-update-$(date +%F).sql.gz"
 docker exec "$DB_CONTAINER" sh -c 'exec mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction --routines --triggers --databases "$1"' _ "$DB_NAME" | gzip > "$DUMP" \
-  && zcat "$DUMP" | tail -1 | grep -q "Dump completed" || fail "no se pudo hacer el dump previo; no se actualizó nada"
+  && zcat "$DUMP" | tail -1 | grep -q "Dump completed" || fail "could not take the pre-update dump; nothing was updated"
 ls -1t backups/pre-update-*.sql.gz | tail -n +8 | xargs -r rm -f
 ls -1t backups/update-*.log | tail -n +31 | xargs -r rm -f
 
-echo "==> 2/5 Imágenes"
-docker compose pull -q || fail "docker compose pull falló"
-docker compose up -d || fail "docker compose up falló"
+echo "==> 2/5 Images"
+docker compose pull -q || fail "docker compose pull failed"
+docker compose up -d || fail "docker compose up failed"
 sleep 8
-wait_db || fail "MariaDB no respondió después de actualizar las imágenes"
+wait_db || fail "MariaDB did not respond after updating the images"
 
 echo "==> 3/5 Core"
-wp core update || fail "wp core update falló"
-wp core update-db || fail "wp core update-db falló"
-[ "${WOOCOMMERCE:-no}" = yes ] && { wp wc update || echo "  [aviso] wp wc update falló"; }
+wp core update || fail "wp core update failed"
+wp core update-db || fail "wp core update-db failed"
+[ "${WOOCOMMERCE:-no}" = yes ] && { wp wc update || echo "  [warning] wp wc update failed"; }
 
-echo "==> 4/5 Plugins, temas, traducciones"
-wp plugin update --all || echo "  [aviso] algún plugin no se pudo actualizar"
+echo "==> 4/5 Plugins, themes, translations"
+wp plugin update --all || echo "  [warning] some plugin could not be updated"
 EX=""; for t in ${EXCLUDE_THEMES:-}; do EX="${EX:+$EX,}$t"; done
-wp theme update --all ${EX:+--exclude=$EX} || echo "  [aviso] algún tema no se pudo actualizar"
+wp theme update --all ${EX:+--exclude=$EX} || echo "  [warning] some theme could not be updated"
 wp language core update || true
 wp language plugin update --all || true
 wp language theme update --all || true
 versions
 
 echo "==> 5/5 Health check"
-# Directo al contenedor con el Host del sitio: no depende del DNS ni del cert. Si
-# un update se corta a la mitad, WordPress queda en mantenimiento y todo da 503.
+# Straight to the container with the site's Host: independent of DNS and the cert.
+# If an update is cut off halfway, WordPress stays in maintenance mode and
+# everything returns 503.
 check() {
   local path="${1%%:*}" want="${1#*:}" body code
   [ "$want" = "$1" ] && want=""
@@ -96,11 +97,11 @@ check() {
   code="${body##*$'\n'}"
   echo "  $path -> HTTP $code"
   [ "$code" = 200 ] || return 1
-  [ -z "$want" ] || grep -q "$want" <<< "$body" || { echo "  falta \"$want\""; return 1; }
+  [ -z "$want" ] || grep -q "$want" <<< "$body" || { echo "  missing \"$want\""; return 1; }
 }
 sleep 3
 for c in ${CHECKS:-/}; do
-  check "$c" || fail "el sitio no responde bien después del update. Volver atrás la base:
+  check "$c" || fail "the site does not respond properly after the update. Roll back the database:
 zcat $SITE_DIR/$DUMP | docker exec -i $DB_CONTAINER sh -c 'mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"'"
 done
-echo "[OK] $(date '+%F %T') update terminado"
+echo "[OK] $(date '+%F %T') update finished"

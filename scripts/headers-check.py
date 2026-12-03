@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Tabla de cabeceras de seguridad de una lista de URLs.
+"""Security headers table for a list of URLs.
 
-Uso: headers-check.py https://a.com/ https://b.com/login ...
-OK = presente; -- = falta. Server y X-Powered-By muestran el valor (mejor '-').
-HSTS con max-age=0 cuenta como falta: lo manda Cloudflare cuando la zona tiene
-HSTS "configurado" en 0, y anula el de nginx.
+Usage: headers-check.py https://a.com/ https://b.com/login ...
+OK = present; -- = missing. Server and X-Powered-By show the value ('-' is better).
+HSTS with max-age=0 counts as missing: Cloudflare sends it when the zone has HSTS
+"configured" at 0, and it overrides nginx's.
 """
 import subprocess, sys
 
@@ -16,7 +16,7 @@ COLS = [("HSTS", "strict-transport-security"), ("CSP", "content-security-policy"
 def headers(url):
     raw = subprocess.run(["curl", "-s", "-m", "20", "-o", "/dev/null", "-D", "-", url],
                          capture_output=True).stdout.decode("latin-1")
-    # Última respuesta (puede venir un 103 Early Hints antes).
+    # Last response (a 103 Early Hints may come before it).
     block = [b for b in raw.replace("\r\n", "\n").split("\n\n") if b.strip()][-1:] or [""]
     lines = block[0].split("\n")
     status = lines[0].split(" ")[1] if " " in lines[0] else "?"

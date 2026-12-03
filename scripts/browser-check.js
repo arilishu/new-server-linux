@@ -1,11 +1,11 @@
-// Carga cada URL en Chromium (Playwright) y lista los errores de consola que
-// suelen aparecer al endurecer cabeceras: CSP, Permissions-Policy, framing y MIME
-// (con nosniff, un JS servido como text/plain o con 404 no se ejecuta).
-// curl no ve nada de esto: hay que probarlo en un navegador.
+// Loads each URL in Chromium (Playwright) and lists the console errors that
+// tend to show up when hardening headers: CSP, Permissions-Policy, framing and
+// MIME (with nosniff, a JS served as text/plain or with a 404 won't execute).
+// curl sees none of this: it has to be tested in a browser.
 //
-// Preparación (una vez, en una carpeta de herramientas fuera del repo):
+// Setup (once, in a tools folder outside the repo):
 //   mkdir -p ~/tools && cd ~/tools && npm i playwright && npx playwright install --with-deps chromium
-// Uso:
+// Usage:
 //   NODE_PATH=~/tools/node_modules node browser-check.js https://a.com/ https://b.com/login
 const { chromium } = require('playwright');
 const PATTERN = /security policy|permissions policy|frame-ancestors|X-Frame-Options|Refused|blocked|MIME type/i;

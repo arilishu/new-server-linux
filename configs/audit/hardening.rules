@@ -1,5 +1,5 @@
-# /etc/audit/rules.d/hardening.rules — cargar con `sudo augenrules --load` (20 reglas).
-# NO se audita execve global: con Docker genera un volumen inmanejable.
+# /etc/audit/rules.d/hardening.rules — load with `sudo augenrules --load` (20 rules).
+# Global execve is NOT audited: with Docker it generates an unmanageable volume.
 
 ## Identity / auth files
 -w /etc/passwd -p wa -k identity

@@ -1,4 +1,4 @@
-# Nunca: datos y secretos de un server concreto
+# Never: data and secrets of a specific server
 baseline.env
 backup-targets.sh
 *.env

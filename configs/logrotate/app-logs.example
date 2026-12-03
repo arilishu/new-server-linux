@@ -1,7 +1,7 @@
-# /etc/logrotate.d/<app> — logs de una app de pm2 fuera de ~/.pm2/logs.
-# copytruncate porque pm2 mantiene el archivo abierto. Cambiar out_file/error_file
-# en el ecosystem no toma efecto con `pm2 restart`: hace falta delete + start + save.
-/home/USUARIO/APP/logs/*.log {
+# /etc/logrotate.d/<app> — logs of a pm2 app kept outside ~/.pm2/logs.
+# copytruncate because pm2 keeps the file open. Changing out_file/error_file
+# in the ecosystem file does not take effect with `pm2 restart`: you need delete + start + save.
+/home/USERNAME/APP/logs/*.log {
     daily
     rotate 14
     compress
@@ -9,6 +9,6 @@
     missingok
     notifempty
     copytruncate
-    su USUARIO USUARIO
-    create 0644 USUARIO USUARIO
+    su USERNAME USERNAME
+    create 0644 USERNAME USERNAME
 }

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Backup diario: dumps de las bases en Docker + tar de las carpetas que no se
-# pueden regenerar, con sha256, a una carpeta por día (BACKUP_DIR/AAAA-MM-DD/) y,
-# si hay S3_REMOTE, copia a S3 con rclone. Mail SOLO si algo falla.
+# Daily backup: dumps of the Docker databases + tarballs of the folders that
+# can't be regenerated, with sha256, into one folder per day
+# (BACKUP_DIR/YYYY-MM-DD/) and, if S3_REMOTE is set, a copy to S3 with rclone.
+# Mail ONLY if something fails.
 #
-# Qué respaldar: BACKUP_TARGETS (ver backup-targets.example.sh).
-# Restaurar: ver PLAYBOOK.md, paso 11.
+# What to back up: BACKUP_TARGETS (see backup-targets.example.sh).
+# Restore: see PLAYBOOK.md, step 11.
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 
@@ -20,53 +21,54 @@ declare -A PG_CONTAINERS=() MYSQL_CONTAINERS=() FILE_VOLUMES=() FILE_EXCLUDES=()
 
 FAILED=()
 running() { docker ps --format '{{.Names}}' | grep -qx "$1"; }
-seal() {  # seal archivo descripción
-  if [ -s "$1" ]; then sha256sum "$1" > "$1.sha256"; log "  OK $(basename "$1") ($(du -h "$1" | cut -f1))"
-  else log "  ERROR: $2 vacío"; rm -f "$1"; FAILED+=("$(basename "$1")"); fi
+seal() {  # seal file description
+  # sha256 with the bare file name (not the path), so it verifies the same after downloading from S3.
+  if [ -s "$1" ]; then (cd "$(dirname "$1")" && sha256sum "$(basename "$1")") > "$1.sha256"; log "  OK $(basename "$1") ($(du -h "$1" | cut -f1))"
+  else log "  ERROR: $2 is empty"; rm -f "$1"; FAILED+=("$(basename "$1")"); fi
 }
 
 log "=== Backup $DAY ==="
 for c in "${!PG_CONTAINERS[@]}"; do
   name="${PG_CONTAINERS[$c]%%:*}"; user="${PG_CONTAINERS[$c]##*:}"; out="$OUT_DIR/$name.sql.gz"
-  running "$c" || { log "ERROR: $c no está corriendo"; FAILED+=("$c"); continue; }
+  running "$c" || { log "ERROR: $c is not running"; FAILED+=("$c"); continue; }
   log "pg_dumpall $c"
   docker exec "$c" pg_dumpall -U "$user" 2>>"$LOG" | gzip > "$out" || { log "  ERROR pg_dumpall"; rm -f "$out"; FAILED+=("$c"); continue; }
-  seal "$out" "dump de $c"
+  seal "$out" "dump of $c"
 done
 for c in "${!MYSQL_CONTAINERS[@]}"; do
   db="${MYSQL_CONTAINERS[$c]}"; out="$OUT_DIR/$db-mariadb.sql.gz"
-  running "$c" || { log "ERROR: $c no está corriendo"; FAILED+=("$c"); continue; }
+  running "$c" || { log "ERROR: $c is not running"; FAILED+=("$c"); continue; }
   log "mariadb-dump $c ($db)"
   docker exec "$c" sh -c 'exec mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction --routines --triggers --databases "$1"' _ "$db" 2>>"$LOG" | gzip > "$out"
-  # Un dump cortado a la mitad no tiene la última línea: no aceptarlo.
-  zcat "$out" 2>/dev/null | tail -1 | grep -q "Dump completed" || { log "  ERROR dump incompleto"; rm -f "$out"; FAILED+=("$c"); continue; }
-  seal "$out" "dump de $c"
+  # A dump cut off halfway lacks the last line: don't accept it.
+  zcat "$out" 2>/dev/null | tail -1 | grep -q "Dump completed" || { log "  ERROR incomplete dump"; rm -f "$out"; FAILED+=("$c"); continue; }
+  seal "$out" "dump of $c"
 done
 for name in "${!FILE_VOLUMES[@]}"; do
   path="${FILE_VOLUMES[$name]}"; out="$OUT_DIR/$name.tar.gz"
-  [ -d "$path" ] || { log "ERROR: no existe $path"; FAILED+=("$name"); continue; }
+  [ -d "$path" ] || { log "ERROR: $path does not exist"; FAILED+=("$name"); continue; }
   read -r -a pats <<< "${FILE_EXCLUDES[$name]:-}"; ex=(); for p in "${pats[@]}"; do ex+=(--exclude="$p"); done
   log "tar $path"
   tar -czf "$out" "${ex[@]}" -C "$(dirname "$path")" "$(basename "$path")" 2>>"$LOG" || { log "  ERROR tar"; rm -f "$out"; FAILED+=("$name"); continue; }
-  seal "$out" "tar de $name"
+  seal "$out" "tar of $name"
 done
 
 if [ -n "${S3_REMOTE:-}" ]; then
-  log "Subiendo a $S3_REMOTE/$DAY"
-  rclone copy "$OUT_DIR" "$S3_REMOTE/$DAY" 2>>"$LOG" && log "  OK" || { log "  ERROR subida"; FAILED+=("s3"); }
+  log "Uploading to $S3_REMOTE/$DAY"
+  rclone copy "$OUT_DIR" "$S3_REMOTE/$DAY" 2>>"$LOG" && log "  OK" || { log "  ERROR upload"; FAILED+=("s3"); }
   if [ "${S3_RETENTION_DAYS:-0}" -gt 0 ]; then
-    rclone delete "$S3_REMOTE" --min-age "${S3_RETENTION_DAYS}d" --rmdirs 2>>"$LOG" || log "  aviso: falló la purga en S3"
+    rclone delete "$S3_REMOTE" --min-age "${S3_RETENTION_DAYS}d" --rmdirs 2>>"$LOG" || log "  warning: S3 purge failed"
   fi
 fi
 
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '????-??-??' -mtime +"${LOCAL_RETENTION_DAYS:-7}" -exec rm -rf {} +
 
 if [ ${#FAILED[@]} -gt 0 ]; then
-  log "=== Terminó CON ERRORES: ${FAILED[*]} ==="
-  notify "⚠️ Backup con errores — $DAY" "Fallaron: ${FAILED[*]}
+  log "=== Finished WITH ERRORS: ${FAILED[*]} ==="
+  notify "⚠️ Backup with errors — $DAY" "Failed: ${FAILED[*]}
 Log: $LOG
 
 $(tail -40 "$LOG")"
   exit 1
 fi
-log "=== Terminó OK ==="
+log "=== Finished OK ==="

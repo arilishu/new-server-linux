@@ -1,40 +1,40 @@
 # server-baseline
 
-El baseline de seguridad, operación y performance de los servers de ia2, listo
-para aplicar en un VPS nuevo (Ubuntu 24.04 LTS) y para chequear uno existente.
+The security, operations and performance baseline for ia2's servers, ready to
+apply to a new VPS (Ubuntu 24.04 LTS) and to audit an existing one.
 
-- **[PLAYBOOK.md](PLAYBOOK.md)**: el paso a paso en orden, con el porqué de cada
-  decisión y cómo verificarla. Empezar por acá.
-- **`scripts/baseline-check.sh`**: revisa un server contra el baseline y lista qué
-  cumple y qué no. No cambia nada.
+- **[PLAYBOOK.md](PLAYBOOK.md)**: the step-by-step in order, with the reasoning
+  behind each decision and how to verify it. Start here.
+- **`scripts/baseline-check.sh`**: checks a server against the baseline and lists
+  what passes and what doesn't. Changes nothing.
 
-## Qué hay
+## What's in here
 
-| Carpeta / archivo | Qué es |
+| Folder / file | What it is |
 |---|---|
-| `configs/` | Archivos de configuración tal cual van en el server (ssh, fail2ban, apt, ufw, docker, auditd, rkhunter, nginx, WordPress, pm2, logrotate). Cada uno dice arriba dónde va y cómo instalarlo. |
-| `scripts/` | Las tareas automáticas: backup, update del SO y de Docker, update diario de WordPress, rangos de Cloudflare, rkhunter, reinicio planificado, avisos por mail, y los chequeos. |
-| `baseline.env.example` | Los datos de cada server (interfaz, puerto SSH, Tailscale, sitios, backups). Va a `~/.config/server-baseline/baseline.env`. |
-| `backup-targets.example.sh` | Qué respalda `backup.sh`. Va a `~/.config/server-baseline/backup-targets.sh`. |
-| `crontab.example` | Horarios de todas las tareas. |
-| `examples/` | Cosas propias de un server, como referencia (el reporte semanal del original). |
+| `configs/` | Configuration files exactly as they go on the server (ssh, fail2ban, apt, ufw, docker, auditd, rkhunter, nginx, WordPress, pm2, logrotate). Each one says at the top where it goes and how to install it. |
+| `scripts/` | The automated tasks: backup, OS and Docker updates, daily WordPress update, Cloudflare ranges, rkhunter, planned reboot, mail alerts, and the checks. |
+| `baseline.env.example` | Per-server settings (interface, SSH port, Tailscale, sites, backups). Goes to `~/.config/server-baseline/baseline.env`. |
+| `backup-targets.example.sh` | What `backup.sh` backs up. Goes to `~/.config/server-baseline/backup-targets.sh`. |
+| `crontab.example` | Schedules for all the tasks. |
+| `examples/` | Server-specific things, as reference (the original's weekly report). |
 
-Los scripts se corren **desde el repo** (el cron apunta a
-`~/server-baseline/scripts/...`), así un `git pull` los actualiza. Todo lo que
-cambia de un server a otro está en `baseline.env`; los secretos (Resend, Cloudflare,
-S3) quedan en archivos `chmod 600` fuera del repo.
+The scripts run **from the repo** (cron points at
+`~/server-baseline/scripts/...`), so a `git pull` updates them. Everything that
+changes from one server to another lives in `baseline.env`; secrets (Resend,
+Cloudflare, S3) stay in `chmod 600` files outside the repo.
 
-## Chequeos
+## Checks
 
 ```bash
-scripts/baseline-check.sh                      # todo el baseline
-scripts/headers-check.py https://sitio/ ...    # tabla de cabeceras de seguridad
-NODE_PATH=~/tools/node_modules node scripts/browser-check.js https://sitio/ ...   # errores en navegador
+scripts/baseline-check.sh                      # the whole baseline
+scripts/headers-check.py https://site/ ...    # security headers table
+NODE_PATH=~/tools/node_modules node scripts/browser-check.js https://site/ ...   # browser errors
 ```
 
-## Origen
+## Origin
 
-Sale del server `linux-ionos` (ia2), endurecido entre agosto y noviembre de 2026.
-La historia de cada decisión está en `~/SECURITY-HARDENING.md` de ese server; el
-inventario de lo que corre ahí, en su `~/CLAUDE.md`. Este repo es la parte
-reutilizable: si se aprende algo nuevo en cualquier server, va acá.
+Comes from the `linux-ionos` server (ia2), hardened between August and November
+2026. The history of each decision is in that server's `~/SECURITY-HARDENING.md`;
+the inventory of what runs there, in its `~/CLAUDE.md`. This repo is the reusable
+part: if something new is learned on any server, it goes here.

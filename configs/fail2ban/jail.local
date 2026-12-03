@@ -1,6 +1,6 @@
-# /etc/fail2ban/jail.local — ban de 24 h al 5.º intento en 10 min; recidive banea 7 días
-# en todos los puertos a quien reincide 3 veces en un día. backend=systemd porque
-# Ubuntu 24.04 no escribe /var/log/auth.log por defecto.
+# /etc/fail2ban/jail.local — 24 h ban on the 5th attempt within 10 min; recidive bans for 7 days
+# on all ports anyone who reoffends 3 times in a day. backend=systemd because
+# Ubuntu 24.04 does not write /var/log/auth.log by default.
 
 [DEFAULT]
 bantime  = 86400

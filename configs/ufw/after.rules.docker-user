@@ -1,13 +1,13 @@
-# Agregar AL FINAL de /etc/ufw/after.rules (backup antes) y `sudo ufw reload`:
+# Append to the END of /etc/ufw/after.rules (back it up first) and `sudo ufw reload`:
 #   envsubst '${PUBLIC_IFACE}' < after.rules.docker-user | sudo tee -a /etc/ufw/after.rules
 #
-# Docker publica los puertos de los contenedores con sus propias reglas de
-# iptables y el tráfico NUNCA pasa por ufw: un `ports: "5432:5432"` queda abierto a
-# internet aunque `ufw status` no lo muestre. Docker siempre revisa DOCKER-USER
-# antes que sus reglas y no la pisa. Esto descarta toda conexión NUEVA que entra
-# por la interfaz pública hacia cualquier contenedor; localhost y tailscale0 siguen
-# entrando, y la salida de los contenedores no se toca (las respuestas son
-# ESTABLISHED). Un servicio Docker que tenga que ser público va detrás de nginx.
+# Docker publishes container ports with its own iptables rules and the traffic
+# NEVER goes through ufw: a `ports: "5432:5432"` is open to the internet even if
+# `ufw status` does not show it. Docker always checks DOCKER-USER before its own
+# rules and does not overwrite it. This drops every NEW connection that comes in
+# through the public interface to any container; localhost and tailscale0 still
+# get in, and outbound traffic from containers is untouched (replies are
+# ESTABLISHED). A Docker service that has to be public goes behind nginx.
 *filter
 :DOCKER-USER - [0:0]
 -A DOCKER-USER -i ${PUBLIC_IFACE} -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN

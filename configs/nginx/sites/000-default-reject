@@ -1,20 +1,20 @@
 # /etc/nginx/sites-available/000-default-reject (+ symlink en sites-enabled).
 #
-# Server por defecto: todo Host/SNI que no matchee un server_name real muere acá.
-# Sin esto nginx usa como default el PRIMER server block que carga (orden
-# alfabético), y pasa esto (visto en el server original):
-#   - HTTP con cualquier Host → 301 a https://<ese Host>/ (redirector abierto si
-#     el bloque usa $host).
-#   - HTTPS por IP cruda → sirve un sitio cualquiera con un certificado que no
-#     corresponde, y los scanners encuentran su login.
-# Los vhosts reales no se ven afectados: nginx matchea por server_name primero.
+# Default server: any Host/SNI that does not match a real server_name dies here.
+# Without this, nginx uses the FIRST server block it loads (alphabetical order)
+# as the default, and this happens (seen on the original server):
+#   - HTTP with any Host → 301 to https://<that Host>/ (an open redirector if
+#     the block uses $host).
+#   - HTTPS by raw IP → serves some arbitrary site with a certificate that does
+#     not match, and scanners find its login.
+# Real vhosts are unaffected: nginx matches on server_name first.
 
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
     server_name _;
 
-    # 444 cierra la conexión sin responder: no confirma que haya algo acá.
+    # 444 closes the connection without responding: it does not confirm anything is here.
     return 444;
 }
 
@@ -23,7 +23,7 @@ server {
     listen [::]:443 ssl default_server;
     server_name _;
 
-    # Rechaza el handshake TLS en vez de presentar el cert de otro host.
-    # Requiere nginx >= 1.19.4 (Ubuntu 24.04 trae 1.24).
+    # Rejects the TLS handshake instead of presenting another host's cert.
+    # Requires nginx >= 1.19.4 (Ubuntu 24.04 ships 1.24).
     ssl_reject_handshake on;
 }

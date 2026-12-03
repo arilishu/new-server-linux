@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Antes de un reinicio PLANIFICADO: saca una foto del estado (contenedores, apps de
-# pm2, regla DOCKER-USER, ufw, puertos) y arma el flag para que, al arrancar,
-# post-reboot-check.sh compare contra ella y mande el resultado por mail.
+# Before a PLANNED reboot: takes a snapshot of the state (containers, pm2 apps,
+# DOCKER-USER rule, ufw, ports) and sets the flag so that, on boot,
+# post-reboot-check.sh compares against it and mails the result.
 #
-# Uso: pre-reboot-snapshot.sh && sudo reboot
+# Usage: pre-reboot-snapshot.sh && sudo reboot
 set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 
@@ -15,4 +15,4 @@ sudo iptables -S DOCKER-USER > "$B/docker-user.txt" 2>/dev/null || : > "$B/docke
 sudo ufw status > "$B/ufw.txt"
 sudo ss -tlnp | awk 'NR>1{print $4}' | sort -u > "$B/listening.txt"
 echo "$B" > "$HOME/.post-reboot-check"
-echo "Foto en $B. Flag armado: al arrancar corre post-reboot-check.sh."
+echo "Snapshot in $B. Flag set: post-reboot-check.sh will run on boot."

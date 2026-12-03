@@ -1,28 +1,28 @@
-# Qué respalda scripts/backup.sh. Copiar a ~/.config/server-baseline/backup-targets.sh
-# (lo carga con `source`, así que es bash).
+# What scripts/backup.sh backs up. Copy to ~/.config/server-baseline/backup-targets.sh
+# (it is loaded with `source`, so it is bash).
 
-# Postgres en Docker: contenedor -> "nombre_logico:superusuario". pg_dumpall (todas
-# las bases + roles de la instancia).
+# Postgres in Docker: container -> "logical_name:superuser". pg_dumpall (all
+# the databases + roles of the instance).
 declare -A PG_CONTAINERS=(
-  ["mi-postgres"]="principal:postgres"
+  ["my-postgres"]="main:postgres"
 )
 
-# MariaDB/MySQL en Docker: contenedor -> base. Usa la clave root que el contenedor
-# tiene en su entorno (MARIADB_ROOT_PASSWORD), así no se duplica acá.
+# MariaDB/MySQL in Docker: container -> database. Uses the root password the container
+# has in its environment (MARIADB_ROOT_PASSWORD), so it is not duplicated here.
 declare -A MYSQL_CONTAINERS=(
-  ["sitio-db"]="sitio"
+  ["site-db"]="site"
 )
 
-# Carpetas: "nombre_logico" -> ruta. Lo que NO se puede regenerar: .env, certificados,
-# uploads, código que no está en git. Las bases van por arriba, no copiando db-data
-# en caliente (además MariaDB lo deja ilegible para este usuario).
+# Folders: "logical_name" -> path. What CANNOT be regenerated: .env, certificates,
+# uploads, code that is not in git. Databases are handled above, not by copying db-data
+# while running (MariaDB also leaves it unreadable for this user).
 declare -A FILE_VOLUMES=(
-  ["sitio"]="$HOME/sitio"
-  ["mi-app-config"]="$HOME/mi-app"
+  ["site"]="$HOME/site"
+  ["my-app-config"]="$HOME/my-app"
 )
 
-# Qué dejar afuera de cada tar (rutas relativas a la carpeta padre).
+# What to leave out of each tar (paths relative to the parent folder).
 declare -A FILE_EXCLUDES=(
-  ["sitio"]="sitio/db-data sitio/wp-content/cache"
-  ["mi-app-config"]="node_modules .next"
+  ["site"]="site/db-data site/wp-content/cache"
+  ["my-app-config"]="node_modules .next"
 )
