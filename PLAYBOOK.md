@@ -84,6 +84,12 @@ archivo y no editando el principal. En el server original, una línea vieja
 y no leyendo los archivos. Probar entrar por el puerto nuevo **sin cerrar la sesión
 actual**.
 
+**Intercambio de claves post-cuántico:** OpenSSH ≥ 9.0 ya prefiere por defecto
+`sntrup761x25519-sha512` (híbrido), y ≥ 9.9 `mlkem768x25519-sha256`. No hace falta
+configurar nada; `baseline-check.sh` verifica que sea el primero de `kexalgorithms`.
+**No** sacar los algoritmos clásicos: un cliente viejo sin el híbrido se queda
+afuera, y con SSH solo por Tailscale la otra entrada es la consola del proveedor.
+
 ## 3. Firewall base (ufw)
 
 ```bash
@@ -224,6 +230,8 @@ sudo iptables -L DOCKER-USER -v -n     # tiene que mostrar el DROP en la interfa
 ```bash
 sudo apt install -y nginx certbot python3-certbot-dns-cloudflare
 sudo sed -i 's/# server_tokens off;/server_tokens off;/' /etc/nginx/nginx.conf
+# El nginx.conf de Ubuntu todavía acepta TLS 1.0 y 1.1:
+sudo sed -i 's/^\(\s*\)ssl_protocols .*/\1ssl_protocols TLSv1.2 TLSv1.3;/' /etc/nginx/nginx.conf
 sudo cp configs/nginx/sites/000-default-reject /etc/nginx/sites-available/
 sudo ln -sf /etc/nginx/sites-available/000-default-reject /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
@@ -495,3 +503,11 @@ Más [securityheaders.com](https://securityheaders.com) para cada dominio.
 - CSP completa por app (`script-src`/`style-src`), empezando en Report-Only.
 - 2FA en los WordPress.
 - Reporte semanal genérico, configurable con `baseline.env`.
+- **TLS post-cuántico de Cloudflare al origen** (X25519MLKEM768). Cloudflare ya lo
+  usa con los navegadores, pero el tramo Cloudflare → nginx queda clásico mientras
+  el server tenga OpenSSL < 3.5 (Ubuntu 24.04 trae 3.0). Con Ubuntu 26.04
+  (OpenSSL 3.5): poner `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;` en
+  `nginx.conf` y verificar con `openssl s_client -groups X25519MLKEM768`.
+  Decidido el 2026-12-03 no hacer nada antes de esa migración: el riesgo es
+  "guardar ahora, descifrar después" sobre un tramo entre datacenters, y los
+  certificados/firmas no son el problema (no se pueden romper a posteriori).

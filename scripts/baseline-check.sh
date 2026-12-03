@@ -23,6 +23,7 @@ sv() { awk -v k="$1" '$1==k{print $2}' <<< "$SSHD"; }
 [ "$(sv passwordauthentication)" = no ] && ok "sin login por clave" || bad "PasswordAuthentication $(sv passwordauthentication)"
 [ "$(sv kbdinteractiveauthentication)" = no ] && ok "sin keyboard-interactive" || bad "KbdInteractiveAuthentication $(sv kbdinteractiveauthentication)"
 [ "$(sv maxauthtries)" -le 3 ] 2>/dev/null && ok "MaxAuthTries $(sv maxauthtries)" || warn "MaxAuthTries $(sv maxauthtries) (baseline: 3)"
+case "$(sv kexalgorithms)" in mlkem768x25519-sha256*|sntrup761x25519-sha512*) ok "SSH prefiere intercambio de claves post-cuántico híbrido";; *) bad "SSH no prefiere un KEX post-cuántico: $(sv kexalgorithms | cut -d, -f1)";; esac
 [ "$(sudo awk 'length($2)>0 && $2!~/^[*!]/' /etc/shadow 2>/dev/null | cut -d: -f1 | grep -cx root)" = 0 ] && ok "root sin contraseña usable" || warn "root tiene contraseña"
 [ -s /root/.ssh/authorized_keys ] 2>/dev/null && sudo test -s /root/.ssh/authorized_keys && warn "root tiene claves en authorized_keys" || ok "root sin claves SSH"
 chk "fail2ban activo" systemctl is-active fail2ban
@@ -67,6 +68,7 @@ chk "nginx -t" sudo nginx -t
 [ -f /etc/nginx/conf.d/cloudflare-realip.conf ] && grep -q CF-Connecting-IP /etc/nginx/conf.d/cloudflare-realip.conf && ok "IP real de Cloudflare (real_ip)" || bad "falta conf.d/cloudflare-realip.conf"
 [ -f /etc/nginx/conf.d/security-headers.conf ] && [ -f /etc/nginx/snippets/security-headers.conf ] && ok "cabeceras de seguridad comunes" || bad "faltan las cabeceras comunes (conf.d + snippets)"
 grep -Rqs 'ssl_reject_handshake on' /etc/nginx/sites-enabled/ && ok "server por defecto que rechaza Host desconocido" || bad "falta 000-default-reject"
+sudo nginx -T 2>/dev/null | grep -E '^\s*ssl_protocols' | grep -qE 'TLSv1(\.1)?[ ;]' && bad "nginx acepta TLS 1.0/1.1 (ssl_protocols)" || ok "nginx solo TLS 1.2/1.3"
 HTTP01="$(sudo grep -l '^authenticator = nginx\|^authenticator = webroot\|^authenticator = standalone' /etc/letsencrypt/renewal/*.conf 2>/dev/null | xargs -r -n1 basename | sed 's/\.conf$//')"
 [ -z "$HTTP01" ] && ok "todos los certificados renuevan por DNS-01" || bad "renuevan por HTTP-01 (con 80 cerrado no van a renovar): $(echo $HTTP01)"
 EXP="$(sudo find /etc/letsencrypt/live -mindepth 2 -maxdepth 2 -name cert.pem 2>/dev/null | while read -r c; do sudo openssl x509 -in "$c" -noout -checkend $((20*86400)) >/dev/null || basename "$(dirname "$c")"; done)"
