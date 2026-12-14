@@ -69,6 +69,13 @@ chk "nginx -t" sudo nginx -t
 [ -f /etc/nginx/conf.d/security-headers.conf ] && [ -f /etc/nginx/snippets/security-headers.conf ] && ok "common security headers" || bad "missing the common headers (conf.d + snippets)"
 grep -Rqs 'ssl_reject_handshake on' /etc/nginx/sites-enabled/ && ok "default server that rejects unknown Host" || bad "missing 000-default-reject"
 sudo nginx -T 2>/dev/null | grep -E '^\s*ssl_protocols' | grep -qE 'TLSv1(\.1)?[ ;]' && bad "nginx accepts TLS 1.0/1.1 (ssl_protocols)" || ok "nginx only TLS 1.2/1.3"
+# The worker user must own its temp dirs: if a proxied response is larger than
+# the memory buffers it spills to a temp file, and if the worker can't write it
+# nginx returns 502/520 intermittently (only on large responses). Seen 2026-12-14
+# with dirs owned by 'nobody' while the worker ran as www-data.
+NGX_USER="$(sudo nginx -T 2>/dev/null | awk '$1=="user"{print $2}' | tr -d ';' | head -1)"; NGX_USER="${NGX_USER:-www-data}"
+NGX_BADTMP="$(sudo find /var/lib/nginx -maxdepth 3 -type d ! -user "$NGX_USER" 2>/dev/null | head -1)"
+[ -z "$NGX_BADTMP" ] && ok "nginx temp dirs owned by worker ($NGX_USER)" || bad "nginx temp dir not owned by $NGX_USER (e.g. $NGX_BADTMP) → 502/520 on large proxied responses; fix: chown -R $NGX_USER /var/lib/nginx"
 HTTP01="$(sudo grep -l '^authenticator = nginx\|^authenticator = webroot\|^authenticator = standalone' /etc/letsencrypt/renewal/*.conf 2>/dev/null | xargs -r -n1 basename | sed 's/\.conf$//')"
 [ -z "$HTTP01" ] && ok "all certificates renew via DNS-01" || bad "renewing via HTTP-01 (with 80 closed they won't renew): $(echo $HTTP01)"
 EXP="$(sudo find /etc/letsencrypt/live -mindepth 2 -maxdepth 2 -name cert.pem 2>/dev/null | while read -r c; do sudo openssl x509 -in "$c" -noout -checkend $((20*86400)) >/dev/null || basename "$(dirname "$c")"; done)"

@@ -288,6 +288,16 @@ sudo ufw delete allow 'Nginx Full'
    ```
 4. Start from `configs/nginx/sites/app.example.conf` or `wordpress.example.conf`.
 
+**Temp dirs owned by the worker.** The worker user (`user` in `nginx.conf`, usually
+`www-data`) must own `/var/lib/nginx` and its subtrees. When a proxied response is
+larger than the in-memory proxy buffers, nginx spills it to a temp file under
+`/var/lib/nginx/proxy/<x>/<yy>/`; if the worker can't write there it returns **502/520,
+only on large responses and intermittently** (small ones stay in memory). On the
+original these dirs were `nobody:root 0700` while the worker ran as `www-data`, so
+large images/PDFs failed at random through Cloudflare but worked when hitting nginx
+directly. Fix: `sudo chown -R www-data:root /var/lib/nginx && sudo systemctl reload nginx`.
+`baseline-check.sh` checks this.
+
 **Per-zone settings in Cloudflare** (dashboard, or API with the same token):
 
 - **SSL/TLS → Overview**: **Full (strict)** mode.
